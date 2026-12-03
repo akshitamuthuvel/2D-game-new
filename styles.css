@@ -85,6 +85,7 @@ h1 span { color: #69c5ff; }
 .status-icon { color: #f0bf72; background: #31291e; }
 .hud-copy { min-width: 0; }
 .hud-copy > span { display: block; margin-bottom: 3px; color: #7e91a5; font-size: 8px; }
+.paths-card .hud-copy > span { font-size: 7px; letter-spacing: .04em; white-space: nowrap; }
 .hud-copy strong { color: #e2edf7; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .hud-copy strong i { color: #8395a8; font-style: normal; font-size: 10px; }
 .hud-copy strong em { margin-left: 4px; color: #83d2ff; font-size: 10px; font-style: normal; font-weight: 700; }
@@ -138,6 +139,10 @@ h1 span { color: #69c5ff; }
 .tee-demo::before, .tee-demo::after { position: absolute; background: #60bdf0; box-shadow: 0 0 5px rgba(96,189,240,.5); content: ""; }
 .tee-demo::before { top: 11px; left: 4px; width: 16px; height: 2px; }
 .tee-demo::after { top: 4px; left: 11px; width: 2px; height: 8px; }
+.cross-demo { position: relative; display: block; width: 24px; height: 24px; border: 1px solid #2b4157; border-radius: 6px; background: #102033; }
+.cross-demo::before, .cross-demo::after { position: absolute; background: #60bdf0; box-shadow: 0 0 5px rgba(96,189,240,.5); content: ""; }
+.cross-demo::before { top: 11px; left: 3px; width: 16px; height: 2px; }
+.cross-demo::after { top: 3px; left: 11px; width: 2px; height: 16px; }
 .guide-label { color: #9dc8e4; font-size: 10px; white-space: nowrap; }
 .actions { gap: 8px; flex: 0 0 auto; }
 .button { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; font-size: 10px; font-weight: 700; transition: transform .18s ease, background .18s ease, border-color .18s ease, opacity .18s ease; }
@@ -182,17 +187,17 @@ h1 span { color: #69c5ff; }
 }
 .tutorial-card h2 { margin: 8px 0 7px; color: #e8f7ff; font-size: 23px; letter-spacing: -.7px; }
 .tutorial-card p { margin: 0; color: #9eb4c6; font-size: 12px; line-height: 1.65; }
-.tee-rotation-demo { display: flex; align-items: center; justify-content: space-between; margin: 21px 0; padding: 13px 10px 10px; border: 1px solid #20354a; border-radius: 11px; background: rgba(6, 18, 30, .64); }
-.tee-rotation-demo > div { display: grid; justify-items: center; gap: 7px; }
-.tee-rotation-demo small { color: #8196aa; font-family: "DM Mono", Consolas, monospace; font-size: 8px; }
-.demo-arrow { color: #4d7896; font-size: 13px; }
-.tee-demo-shape { position: relative; display: block; width: 42px; height: 42px; border: 1px solid #2b4157; border-radius: 9px; background: #102033; }
-.tee-demo-shape::before, .tee-demo-shape::after { position: absolute; background: #68caff; box-shadow: 0 0 8px rgba(104, 202, 255, .6); content: ""; transform-origin: center; }
-.tee-demo-shape::before { top: 19px; left: 6px; width: 28px; height: 4px; }
-.tee-demo-shape::after { top: 6px; left: 19px; width: 4px; height: 15px; }
-.tee-east::before, .tee-east::after { transform: rotate(90deg); }
-.tee-south::before, .tee-south::after { transform: rotate(180deg); }
-.tee-west::before, .tee-west::after { transform: rotate(270deg); }
+.cross-demo-stage { display: grid; justify-items: center; gap: 10px; margin: 18px 0; padding: 14px; border: 1px solid #20354a; border-radius: 11px; background: rgba(6, 18, 30, .64); }
+.cross-demo-large { position: relative; display: block; width: 68px; height: 68px; border: 1px solid #2b4157; border-radius: 12px; background: #102033; }
+.cross-demo-large::before, .cross-demo-large::after { position: absolute; background: #68caff; box-shadow: 0 0 9px rgba(104, 202, 255, .65); content: ""; }
+.cross-demo-large::before { top: 31px; left: 9px; width: 48px; height: 5px; }
+.cross-demo-large::after { top: 9px; left: 31px; width: 5px; height: 48px; }
+.cross-node { position: absolute; z-index: 1; width: 7px; height: 7px; border: 1px solid #a9efff; border-radius: 50%; background: #48bfff; box-shadow: 0 0 8px #48bfff; }
+.cross-node-n { top: 5px; left: 30px; }
+.cross-node-e { top: 30px; right: 5px; }
+.cross-node-s { bottom: 5px; left: 30px; }
+.cross-node-w { top: 30px; left: 5px; }
+.cross-demo-caption { color: #8db4cc; font-family: "DM Mono", Consolas, monospace; font-size: 8px; letter-spacing: .08em; }
 .tutorial-card .button { width: 100%; min-height: 39px; }
 
 @media (max-height: 850px) and (min-width: 701px) {
@@ -241,9 +246,6 @@ h1 span { color: #69c5ff; }
   .board-hint { font-size: 6px; }
   .tutorial-card { padding: 20px 17px; }
   .tutorial-card h2 { font-size: 21px; }
-  .tee-demo-shape { width: 36px; height: 36px; }
-  .tee-demo-shape::before { top: 16px; left: 5px; width: 24px; height: 4px; }
-  .tee-demo-shape::after { top: 5px; left: 16px; width: 4px; height: 13px; }
 }
 
 @media (max-width: 700px) and (max-height: 740px) {
