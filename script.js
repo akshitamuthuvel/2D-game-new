@@ -3,10 +3,9 @@
 (() => {
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
-  const activePathCountLabel = document.getElementById("activePathCount");
-  const activePathTotalLabel = document.getElementById("activePathTotal");
-  const junctionCountLabel = document.getElementById("junctionCount");
-  const junctionTotalLabel = document.getElementById("junctionTotal");
+  const repairedCountLabel = document.getElementById("repairedCount");
+  const repairTotalLabel = document.getElementById("repairTotal");
+  const brokenCountLabel = document.getElementById("brokenCount");
   const selectedTileLabel = document.getElementById("selectedTileLabel");
   const progressBar = document.getElementById("progressBar");
   const exitStatusText = document.getElementById("exitStatusText");
@@ -55,6 +54,7 @@
   let audioContext = null;
   let soundEnabled = true;
   let tiles = [];
+  let initialTurns = null;
   let connected = new Set();
   let powered = new Set();
   let flowOrder = [];
@@ -63,6 +63,7 @@
   let hintExpiresAt = 0;
   let solved = false;
   let phaseFinished = false;
+  let hasInteracted = false;
   let flowStartedAt = 0;
   let elapsed = 0;
   let lastTime = 0;
@@ -77,6 +78,25 @@
     if (to[0] > from[0]) return "S";
     if (to[1] > from[1]) return "E";
     return "W";
+  }
+
+  function makeRequiredConnections() {
+    const connections = [];
+    for (let index = 0; index < ROUTE.length - 1; index++) {
+      connections.push([ROUTE[index], ROUTE[index + 1]]);
+    }
+    return connections.concat(ROUTE_BRANCHES);
+  }
+
+  const REQUIRED_CONNECTIONS = makeRequiredConnections();
+  const REQUIRED_TOTAL = REQUIRED_CONNECTIONS.length + 2;
+  const REQUIRED_EDGE_KEYS = new Set(REQUIRED_CONNECTIONS.map(([from, to]) => edgeKey(from, to)));
+  const REQUIRED_TILES = Array.from(new Map(
+    REQUIRED_CONNECTIONS.flatMap(([from, to]) => [from, to]).map(cell => [keyOf(cell), cell])
+  ).values());
+
+  function edgeKey(from, to) {
+    return [keyOf(from), keyOf(to)].sort().join("|");
   }
 
   function makeTargetGrid() {
@@ -137,6 +157,7 @@
   function makePuzzle() {
     solved = false;
     phaseFinished = false;
+    hasInteracted = false;
     selectedTile = null;
     hintTile = null;
     hintExpiresAt = 0;
@@ -148,7 +169,9 @@
     tiles = TARGETS.map((row, r) => row.map((targetPorts, c) => {
       const onRoute = targetPorts.length > 0;
       const ports = onRoute ? targetPorts : makeDecoyPorts(r, c);
-      const turns = randomIncorrectTurns(ports, r === SOURCE[0] && c === SOURCE[1]);
+      const turns = initialTurns
+        ? initialTurns[r][c]
+        : randomIncorrectTurns(ports, r === SOURCE[0] && c === SOURCE[1]);
       return {
         row: r,
         col: c,
@@ -162,24 +185,23 @@
         animationStart: 0
       };
     }));
-    junctionTotalLabel.textContent = String(
-      tiles.flat().filter(tile => tile.ports.length >= 3).length
-    );
+    if (!initialTurns) initialTurns = tiles.map(row => row.map(tile => tile.turns));
 
     winOverlay.classList.remove("visible");
     winOverlay.setAttribute("aria-hidden", "true");
     continueButton.disabled = true;
     continueButton.innerHTML = 'Continue <span aria-hidden="true">→</span>';
     selectedTileLabel.textContent = "None";
-    phaseNumber.textContent = "07";
-    editionPhase.textContent = "07";
-    signalHeading.textContent = "THE SIGNAL IS LOST";
+    phaseNumber.textContent = "08";
+    editionPhase.textContent = "08";
+    signalHeading.textContent = "CIRCUIT FAILURE";
     exitStatusText.textContent = "Locked";
     statusCard.classList.remove("is-live");
-    tileInfoTitle.textContent = "FOUR-WAY GUIDE · SELECT A CROSS";
-    tileInfoText.textContent = "Cross tiles connect north, south, east, and west. Match all four neighbors to trigger a pulse.";
-    activePathCountLabel.textContent = "0";
-    activePathTotalLabel.textContent = "0";
+    tileInfoTitle.textContent = "REPAIR GUIDE · SELECT A TILE";
+    tileInfoText.textContent = "Red links are broken. Rotate a tile to match its neighboring connection points.";
+    repairTotalLabel.textContent = String(REQUIRED_TOTAL);
+    repairedCountLabel.textContent = "0";
+    brokenCountLabel.textContent = String(REQUIRED_TOTAL);
     hintButton.disabled = false;
     updateConnections();
   }
@@ -194,8 +216,8 @@
 
   function updateTileInfo(tile) {
     if (!tile) {
-      tileInfoTitle.textContent = "FOUR-WAY GUIDE · SELECT A CROSS";
-      tileInfoText.textContent = "Cross tiles connect north, south, east, and west. Match all four neighbors to trigger a pulse.";
+      tileInfoTitle.textContent = "REPAIR GUIDE · SELECT A TILE";
+      tileInfoText.textContent = "Red links are broken. Rotate a tile to match its neighboring connection points.";
       return;
     }
 
@@ -206,7 +228,7 @@
     const number = String(tile.row * GRID_SIZE + tile.col + 1).padStart(2, "0");
     tileInfoTitle.textContent = `TILE ${number} · ${type}`;
     tileInfoText.textContent = tile.ports.length === 4
-      ? "Four-way cross: all directions are open. Connect every neighbor to trigger its pulse."
+      ? "Cross tiles connect in all four directions. Align every required neighbor."
       : `Open connections: ${directions}. Click to rotate 90° clockwise.`;
   }
 
@@ -219,32 +241,27 @@
     ];
   }
 
-  function countMatchedPaths(cells) {
-    let count = 0;
-    for (let row = 0; row < GRID_SIZE; row++) {
-      for (let col = 0; col < GRID_SIZE; col++) {
-        const key = `${row},${col}`;
-        if (!cells.has(key)) continue;
-        const tile = tiles[row][col];
-        if (col < GRID_SIZE - 1 && cells.has(`${row},${col + 1}`) &&
-            hasPort(tile, "E") && hasPort(tiles[row][col + 1], "W")) count++;
-        if (row < GRID_SIZE - 1 && cells.has(`${row + 1},${col}`) &&
-            hasPort(tile, "S") && hasPort(tiles[row + 1][col], "N")) count++;
-      }
+  function countRepairedConnections() {
+    let count = Number(hasPort(tiles[SOURCE[0]][SOURCE[1]], "S")) +
+      Number(hasPort(tiles[EXIT[0]][EXIT[1]], "W"));
+    for (const [from, to] of REQUIRED_CONNECTIONS) {
+      const port = directionBetween(from, to);
+      const opposite = directionBetween(to, from);
+      if (hasPort(tiles[from[0]][from[1]], port) &&
+          hasPort(tiles[to[0]][to[1]], opposite)) count++;
     }
     return count;
   }
 
-  function updateElectricalHud() {
-    const activePaths = countMatchedPaths(powered);
-    const connectedPaths = countMatchedPaths(connected);
-    activePathCountLabel.textContent = String(activePaths);
-    activePathTotalLabel.textContent = String(connectedPaths);
-    progressBar.style.width = `${connectedPaths ? activePaths / connectedPaths * 100 : 0}%`;
+  function updateRepairHud(repairedConnections) {
+    const brokenConnections = REQUIRED_TOTAL - repairedConnections;
+    repairedCountLabel.textContent = String(repairedConnections);
+    brokenCountLabel.textContent = String(brokenConnections);
+    progressBar.style.width = `${repairedConnections / REQUIRED_TOTAL * 100}%`;
 
     const exitKey = keyOf(EXIT);
-    const exitPowered = powered.has(exitKey);
-    exitStatusText.textContent = exitPowered ? "Activated" : (connected.has(exitKey) ? "Connected" : "Locked");
+    const exitPowered = solved && powered.has(exitKey);
+    exitStatusText.textContent = exitPowered ? "Activated" : "Locked";
     statusCard.classList.toggle("is-live", exitPowered);
   }
 
@@ -294,9 +311,12 @@
       }
     }
 
+    const repairedConnections = countRepairedConnections();
+    const allConnectionsRepaired = repairedConnections === REQUIRED_TOTAL;
     const exitLive = connected.has(exitKey) &&
-      hasPort(tiles[EXIT[0]][EXIT[1]], "E") &&
-      pathPrefix === ROUTE.length;
+      hasPort(tiles[EXIT[0]][EXIT[1]], "W") &&
+      pathPrefix === ROUTE.length &&
+      allConnectionsRepaired;
     if (exitLive) {
       solved = true;
       flowOrder = Array.from(connected);
@@ -307,19 +327,12 @@
       powered = new Set(connected.size ? [sourceKey] : []);
     }
 
-    let connectedJunctions = 0;
-    for (const row of tiles) {
-      for (const tile of row) {
-        if (tile.ports.length >= 3 && connected.has(keyOf([tile.row, tile.col]))) connectedJunctions++;
-      }
-    }
-    junctionCountLabel.textContent = String(connectedJunctions);
-    updateElectricalHud();
+    updateRepairHud(repairedConnections);
 
     if (exitLive) {
-      signalHeading.textContent = "SIGNAL RESTORED";
+      signalHeading.textContent = "POWER RESTORED";
     } else {
-      signalHeading.textContent = connected.size ? "SIGNAL IN PROGRESS" : "THE SIGNAL IS LOST";
+      signalHeading.textContent = hasInteracted ? "REPAIRS IN PROGRESS" : "CIRCUIT FAILURE";
     }
   }
 
@@ -332,6 +345,7 @@
 
   function startRotation(tile) {
     if (solved) return;
+    hasInteracted = true;
     selectedTile = keyOf([tile.row, tile.col]);
     const type = tile.ports.length === 4 ? "Cross" : (tile.ports.length === 3 ? "T" : (isStraight(tile.ports) ? "Straight" : "Corner"));
     selectedTileLabel.textContent = `${type} ${tile.row * GRID_SIZE + tile.col + 1}`;
@@ -348,7 +362,7 @@
 
   function showHint() {
     if (solved) return;
-    const firstUnfixed = ROUTE.find(([row, col]) => !isCorrectOrientation(tiles[row][col]));
+    const firstUnfixed = REQUIRED_TILES.find(([row, col]) => !isCorrectOrientation(tiles[row][col]));
     const target = firstUnfixed || ROUTE[0];
     const tile = tiles[target[0]][target[1]];
     hintTile = keyOf(target);
@@ -356,7 +370,7 @@
     selectedTile = hintTile;
     selectedTileLabel.textContent = `Tile ${target[0] * GRID_SIZE + target[1] + 1}`;
     updateTileInfo(tile);
-    tileInfoText.textContent += " Hint: this route tile needs attention.";
+    tileInfoText.textContent += " Hint: this required tile needs attention.";
     playSound(650);
   }
 
@@ -429,7 +443,7 @@
       ctx.shadowColor = "#3e9bc9";
       ctx.shadowBlur = 2 + pulse * 5;
     } else {
-      ctx.strokeStyle = "rgba(151, 65, 77, .7)";
+      ctx.strokeStyle = state === "disconnected" ? "rgba(151, 65, 77, .7)" : "rgba(65, 83, 101, .42)";
     }
     ctx.lineWidth = 3;
     ctx.stroke();
@@ -437,20 +451,36 @@
     if (state === "disconnected") {
       const [x1, y1] = points[0];
       const [x2, y2] = points[points.length - 1];
+      const centerX = (x1 + x2) / 2;
+      const centerY = (y1 + y2) / 2;
       ctx.save();
       ctx.beginPath();
-      ctx.arc((x1 + x2) / 2, (y1 + y2) / 2, 2.2, 0, Math.PI * 2);
+      ctx.arc(centerX, centerY, 2.2, 0, Math.PI * 2);
       ctx.fillStyle = "#a64f5a";
       ctx.shadowColor = "#a64f5a";
       ctx.shadowBlur = 4;
       ctx.fill();
+      const spark = Math.sin(elapsed / 47 + x1 * 0.13 + y1 * 0.17);
+      if (spark > 0.72) {
+        const intensity = (spark - 0.72) / 0.28;
+        ctx.beginPath();
+        for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          ctx.moveTo(centerX + dx * 2, centerY + dy * 2);
+          ctx.lineTo(centerX + dx * (4 + intensity * 2), centerY + dy * (4 + intensity * 2));
+        }
+        ctx.strokeStyle = `rgba(255, 177, 108, ${intensity})`;
+        ctx.lineWidth = 1;
+        ctx.shadowColor = "#ffad6e";
+        ctx.shadowBlur = 5;
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
 
   function drawModule(x, y, kind, active) {
     const source = kind === "source";
-    const color = source ? "#59c6ff" : (active ? "#70f0b2" : "#8093a7");
+    const color = source ? (active ? "#59c6ff" : "#526a7c") : (active ? "#70f0b2" : "#8093a7");
     ctx.save();
     ctx.translate(x, y);
     ctx.shadowColor = active ? color : "transparent";
@@ -492,7 +522,7 @@
     const exitY = exitPosition.y + TILE_SIZE / 2;
     const exitX = GRID_X - 66;
     const sourceLive = powered.has(keyOf(SOURCE));
-    const exitLive = powered.has(keyOf(EXIT));
+    const exitLive = solved && powered.has(keyOf(EXIT));
     drawConnection([[sourceX, sourcePosition.y + TILE_SIZE], [sourceX, sourceModuleY - 22]], sourceLive ? "live" : "disconnected");
     drawConnection([[exitX + 24, exitY], [exitPosition.x, exitY]], exitLive ? "live" : "disconnected");
     drawModule(sourceX, sourceModuleY, "source", sourceLive);
@@ -518,17 +548,19 @@
         const position = tilePosition(row, col);
         if (col < GRID_SIZE - 1) {
           const neighbor = tiles[row][col + 1];
-          const matched = hasPort(tile, "E") && hasPort(neighbor, "W");
+            const matched = hasPort(tile, "E") && hasPort(neighbor, "W");
           const live = matched && powered.has(`${row},${col}`) && powered.has(`${row},${col + 1}`);
+            const required = REQUIRED_EDGE_KEYS.has(edgeKey([row, col], [row, col + 1]));
           const y = position.y + TILE_SIZE / 2;
-          drawConnection([[position.x + TILE_SIZE, y], [position.x + TILE_SIZE + GAP, y]], live ? "live" : (matched ? "matched" : "disconnected"));
+            drawConnection([[position.x + TILE_SIZE, y], [position.x + TILE_SIZE + GAP, y]], live ? "live" : (matched ? "matched" : (required ? "disconnected" : "inactive")));
         }
         if (row < GRID_SIZE - 1) {
           const neighbor = tiles[row + 1][col];
           const matched = hasPort(tile, "S") && hasPort(neighbor, "N");
           const live = matched && powered.has(`${row},${col}`) && powered.has(`${row + 1},${col}`);
+          const required = REQUIRED_EDGE_KEYS.has(edgeKey([row, col], [row + 1, col]));
           const x = position.x + TILE_SIZE / 2;
-          drawConnection([[x, position.y + TILE_SIZE], [x, position.y + TILE_SIZE + GAP]], live ? "live" : (matched ? "matched" : "disconnected"));
+          drawConnection([[x, position.y + TILE_SIZE], [x, position.y + TILE_SIZE + GAP]], live ? "live" : (matched ? "matched" : (required ? "disconnected" : "inactive")));
         }
       }
     }
@@ -542,7 +574,7 @@
     const isPowered = powered.has(key);
     const isSelected = selectedTile === key;
     const isHinted = hintTile === key && elapsed < hintExpiresAt;
-    const pathColor = isPowered ? "#61ceff" : (isConnected ? "#65acd2" : "#7799b2");
+    const pathColor = isPowered ? "#61ceff" : (isConnected ? "#65acd2" : "#5c768a");
 
     ctx.save();
     ctx.translate(x, y);
@@ -685,7 +717,7 @@
       ? flowOrder.length
       : Math.min(flowOrder.length, 1 + Math.floor(Math.max(0, elapsed - flowStartedAt) / FLOW_STEP_MS));
     powered = new Set(flowOrder.slice(0, poweredCount));
-    updateElectricalHud();
+    updateRepairHud(countRepairedConnections());
     if (solved && powered.has(keyOf(EXIT)) && powered.size === flowOrder.length) finishPhase();
   }
 
@@ -695,7 +727,7 @@
     signalHeading.textContent = "ROUTE COMPLETE";
     exitStatusText.textContent = "Activated";
     continueButton.disabled = false;
-    continueButton.innerHTML = 'Continue to Phase 8 <span aria-hidden="true">→</span>';
+    continueButton.innerHTML = 'Continue to Phase 9 <span aria-hidden="true">→</span>';
     winOverlay.classList.add("visible");
     winOverlay.setAttribute("aria-hidden", "false");
   }
@@ -769,8 +801,8 @@
     winOverlay.classList.remove("visible");
     winOverlay.setAttribute("aria-hidden", "true");
     continueButton.disabled = true;
-    continueButton.innerHTML = 'Phase 8 unlocked <span aria-hidden="true">✓</span>';
-    signalHeading.textContent = "PHASE 8 UNLOCKED";
+    continueButton.innerHTML = 'Phase 9 unlocked <span aria-hidden="true">✓</span>';
+    signalHeading.textContent = "PHASE 9 UNLOCKED";
   });
   tutorialCloseButton.addEventListener("click", () => {
     tutorialOverlay.classList.add("is-dismissed");
