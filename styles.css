@@ -75,6 +75,7 @@ h1 span { color: #69c5ff; }
 .hud-copy > span { display: block; margin-bottom: 3px; color: #7e91a5; font-size: 8px; }
 .hud-copy strong { color: #e2edf7; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .hud-copy strong i { color: #8395a8; font-style: normal; font-size: 10px; }
+.hud-copy strong em { margin-left: 4px; color: #83d2ff; font-size: 10px; font-style: normal; font-weight: 700; }
 .mini-progress { position: absolute; right: 12px; bottom: 11px; width: 55px; height: 3px; overflow: hidden; border-radius: 4px; background: #203047; }
 .mini-progress span { display: block; width: 0; height: 100%; border-radius: inherit; background: #a894ff; transition: width .3s ease; }
 .status-pip { width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: #f0bf72; box-shadow: 0 0 8px rgba(240,191,114,.45); }
@@ -104,10 +105,16 @@ h1 span { color: #69c5ff; }
 .coord-label i { padding: 0 4px; color: #2e7d6a; font-style: normal; }
 
 .bottom-row { justify-content: space-between; gap: 16px; margin-top: 13px; }
-.tutorial { display: flex; align-items: center; gap: 9px; color: #9aabbb; }
+.instruction-panel { display: flex; min-height: 46px; align-items: center; gap: 9px; padding: 6px 10px; border: 1px solid #1b2c3e; border-radius: 9px; background: rgba(12, 25, 40, .78); color: #9aabbb; }
 .tutorial-icon { display: grid; width: 18px; height: 18px; flex: 0 0 auto; place-items: center; border: 1px solid #35516b; border-radius: 50%; color: #79bff0; font-family: Georgia, serif; font-size: 11px; font-weight: 700; }
-.tutorial p { margin: 0; font-size: 10px; line-height: 1.55; }
-.tutorial b { color: #d3e2ef; font-weight: 600; }
+.instruction-copy { display: grid; gap: 3px; }
+.instruction-copy strong { color: #c1d5e5; font-family: "DM Mono", Consolas, monospace; font-size: 8px; font-weight: 500; letter-spacing: .08em; }
+.instruction-copy span { color: #8e9fb0; font-size: 9px; line-height: 1.4; }
+.straight-guide { display: flex; align-items: center; gap: 5px; margin-left: 8px; padding-left: 10px; border-left: 1px solid #26384b; }
+.straight-demo { position: relative; display: block; width: 24px; height: 24px; border: 1px solid #2b4157; border-radius: 6px; background: #102033; }
+.straight-demo::before { position: absolute; top: 50%; left: 3px; width: 16px; height: 2px; transform: translateY(-50%); background: #60bdf0; box-shadow: 0 0 5px rgba(96,189,240,.5); content: ""; }
+.vertical-demo::before { top: 3px; left: 50%; width: 2px; height: 16px; transform: translateX(-50%); }
+.guide-label { color: #9dc8e4; font-size: 10px; white-space: nowrap; }
 .actions { gap: 8px; flex: 0 0 auto; }
 .button { display: inline-flex; min-height: 34px; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; font-size: 10px; font-weight: 700; transition: transform .18s ease, background .18s ease, border-color .18s ease, opacity .18s ease; }
 .button:not(:disabled):hover { transform: translateY(-1px); }
@@ -149,7 +156,9 @@ h1 span { color: #69c5ff; }
   .legend { gap: 8px; font-size: 7px; letter-spacing: .02em; }
   .legend-dot { margin-right: 3px; }
   .coord-label { display: none; }
-  .bottom-row { align-items: flex-start; flex-direction: column; gap: 12px; margin-top: 12px; }
+  .bottom-row { align-items: stretch; flex-direction: column; gap: 12px; margin-top: 12px; }
+  .instruction-panel { min-height: 52px; }
+  .instruction-copy span { font-size: 8px; }
   .actions { width: 100%; }
   .actions .button { flex: 1; }
   .footer-note { margin-top: 14px; font-size: 7px; }

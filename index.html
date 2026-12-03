@@ -20,7 +20,7 @@
           <span class="brand-name">circuit<span>shuffle</span></span>
         </a>
         <div class="topbar-right">
-          <span class="edition"><span class="online-dot"></span> POWER LAB <span class="edition-divider">/</span> PHASE <span id="editionPhase">01</span></span>
+          <span class="edition"><span class="online-dot"></span> POWER LAB <span class="edition-divider">/</span> PHASE <span id="editionPhase">02</span></span>
         </div>
       </header>
 
@@ -28,11 +28,11 @@
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> <span id="signalHeading">THE SIGNAL IS LOST</span></div>
           <h1>Make the <span>connection.</span></h1>
-          <p class="subtitle">A little turn of the circuit can change everything.</p>
+          <p class="subtitle">Phase 2 · A bigger grid. More ways to connect.</p>
         </div>
         <div class="phase-badge">
           <span class="phase-icon" aria-hidden="true">⌁</span>
-          <span><small>YOUR PROGRESS</small><strong>PHASE <b id="phaseNumber">01</b></strong></span>
+          <span><small>YOUR PROGRESS</small><strong>PHASE <b id="phaseNumber">02</b></strong></span>
         </div>
       </section>
 
@@ -41,13 +41,13 @@
           <div class="hud-icon objective-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M13 2 4.5 13h6l-.5 9 9-12h-6l.5-8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
           </div>
-          <div class="hud-copy"><span>OBJECTIVE</span><strong>Power the exit</strong></div>
+          <div class="hud-copy"><span>CURRENT PHASE</span><strong>Phase <b id="hudPhase">02</b> <i>·</i> Power the exit</strong></div>
         </div>
         <div class="hud-card">
           <div class="hud-icon tiles-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="4" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="14" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="14" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/></svg>
           </div>
-          <div class="hud-copy"><span>CONNECTED TILES</span><strong><b id="tileCount">0</b><i> / 9</i></strong></div>
+          <div class="hud-copy"><span>CONNECTED TILES</span><strong><b id="tileCount">0</b><i> / 16</i> <em id="completionPercentage">0%</em></strong></div>
           <div class="mini-progress" aria-hidden="true"><span id="progressBar"></span></div>
         </div>
         <div class="hud-card status-card">
@@ -61,14 +61,14 @@
 
       <section class="board-panel" aria-label="Circuit puzzle">
         <div class="board-topline">
-          <span class="board-label"><span class="pulse-dot"></span> CIRCUIT GRID <span class="board-dim">— 3 × 3</span></span>
+          <span class="board-label"><span class="pulse-dot"></span> CIRCUIT GRID <span class="board-dim">— 4 × 4</span></span>
           <span class="board-hint"><span class="mouse-icon" aria-hidden="true">↻</span> CLICK A TILE TO ROTATE</span>
         </div>
         <div class="canvas-wrap">
-          <canvas id="gameCanvas" width="960" height="560" aria-label="Circuit puzzle grid. Click a tile to rotate it clockwise." role="img"></canvas>
+          <canvas id="gameCanvas" width="960" height="560" aria-label="Phase 2 circuit puzzle grid. Click a tile to select and rotate it clockwise." role="img"></canvas>
           <div class="canvas-overlay" id="winOverlay" aria-hidden="true">
             <span class="win-spark">✦</span>
-            <span>SIGNAL RESTORED</span>
+            <span id="winMessage">SIGNAL RESTORED · GRID COMPLETE</span>
           </div>
         </div>
         <div class="board-bottom">
@@ -77,21 +77,29 @@
             <span><i class="legend-dot path-dot"></i> CIRCUIT PATH</span>
             <span><i class="legend-dot exit-dot"></i> EXIT NODE</span>
           </div>
-          <span class="coord-label">SYS. 03×03 <i>•</i> GRID ONLINE</span>
+          <span class="coord-label">SYS. 04×04 <i>•</i> GRID ONLINE</span>
         </div>
       </section>
 
       <footer class="bottom-row">
-        <div class="tutorial" role="status">
+        <div class="instruction-panel" aria-label="Tile instructions">
           <span class="tutorial-icon" aria-hidden="true">i</span>
-          <p id="tutorialText">Rotate the tiles until electricity travels from the <b>power source</b> to the <b>exit.</b></p>
+          <div class="instruction-copy">
+            <strong>HOW STRAIGHTS CONNECT</strong>
+            <span id="tutorialText">Straight tiles connect opposite ends: horizontal ↔ or vertical ↕. Rotate to match neighboring tiles.</span>
+          </div>
+          <div class="straight-guide" aria-hidden="true">
+            <span class="straight-demo horizontal-demo"></span>
+            <span class="straight-demo vertical-demo"></span>
+            <span class="guide-label">↔ &nbsp; ↕</span>
+          </div>
         </div>
         <div class="actions">
           <button class="button button-quiet" id="resetButton" type="button"><span aria-hidden="true">↻</span> Reset</button>
-          <button class="button button-primary" id="continueButton" type="button" disabled>Continue <span aria-hidden="true">→</span></button>
+          <button class="button button-primary" id="continueButton" type="button" disabled>Phase 3 locked <span aria-hidden="true">→</span></button>
         </div>
       </footer>
-      <div class="footer-note"><span>ONE GRID. NINE PIECES. ONE WAY OUT.</span><span>BUILT FOR CURIOUS MINDS <i>✳</i></span></div>
+      <div class="footer-note"><span>ONE CIRCUIT. SIXTEEN TILES. ONE WAY OUT.</span><span>BUILT FOR CURIOUS MINDS <i>✳</i></span></div>
     </main>
     <script src="script.js"></script>
   </body>
