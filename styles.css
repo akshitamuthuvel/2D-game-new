@@ -80,6 +80,8 @@ h1 span { color: #69c5ff; }
 .tiles-icon { color: #b7a4ff; background: #211f3a; }
 .disconnected-icon { color: #f08b94; background: #34202a; }
 .disconnected-icon { color: #f08b94; background: #34202a; }
+.selection-icon { color: #b7a4ff; background: #211f3a; }
+.junction-icon { color: #70d7b4; background: #15362f; }
 .status-icon { color: #f0bf72; background: #31291e; }
 .hud-copy { min-width: 0; }
 .hud-copy > span { display: block; margin-bottom: 3px; color: #7e91a5; font-size: 8px; }
@@ -157,6 +159,42 @@ h1 span { color: #69c5ff; }
 .footer-note { justify-content: space-between; margin-top: 12px; color: #4c6074; font-size: 8px; }
 .footer-note i { padding-left: 4px; color: #398e78; font-size: 11px; font-style: normal; }
 
+.tutorial-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(3, 10, 18, .78);
+  backdrop-filter: blur(7px);
+  opacity: 1;
+  transition: opacity .25s ease, visibility .25s ease;
+}
+.tutorial-overlay.is-dismissed { visibility: hidden; opacity: 0; pointer-events: none; }
+.tutorial-card {
+  width: min(440px, 100%);
+  padding: 25px;
+  border: 1px solid rgba(86, 175, 226, .32);
+  border-radius: 16px;
+  background: linear-gradient(145deg, #11263a, #0a1726);
+  box-shadow: 0 22px 70px rgba(0, 0, 0, .55), 0 0 32px rgba(54, 163, 218, .12);
+}
+.tutorial-card h2 { margin: 8px 0 7px; color: #e8f7ff; font-size: 23px; letter-spacing: -.7px; }
+.tutorial-card p { margin: 0; color: #9eb4c6; font-size: 12px; line-height: 1.65; }
+.tee-rotation-demo { display: flex; align-items: center; justify-content: space-between; margin: 21px 0; padding: 13px 10px 10px; border: 1px solid #20354a; border-radius: 11px; background: rgba(6, 18, 30, .64); }
+.tee-rotation-demo > div { display: grid; justify-items: center; gap: 7px; }
+.tee-rotation-demo small { color: #8196aa; font-family: "DM Mono", Consolas, monospace; font-size: 8px; }
+.demo-arrow { color: #4d7896; font-size: 13px; }
+.tee-demo-shape { position: relative; display: block; width: 42px; height: 42px; border: 1px solid #2b4157; border-radius: 9px; background: #102033; }
+.tee-demo-shape::before, .tee-demo-shape::after { position: absolute; background: #68caff; box-shadow: 0 0 8px rgba(104, 202, 255, .6); content: ""; transform-origin: center; }
+.tee-demo-shape::before { top: 19px; left: 6px; width: 28px; height: 4px; }
+.tee-demo-shape::after { top: 6px; left: 19px; width: 4px; height: 15px; }
+.tee-east::before, .tee-east::after { transform: rotate(90deg); }
+.tee-south::before, .tee-south::after { transform: rotate(180deg); }
+.tee-west::before, .tee-west::after { transform: rotate(270deg); }
+.tutorial-card .button { width: 100%; min-height: 39px; }
+
 @media (max-height: 850px) and (min-width: 701px) {
   .game-shell { padding-top: 10px; }
   .intro { margin-top: 14px; margin-bottom: 10px; }
@@ -201,6 +239,11 @@ h1 span { color: #69c5ff; }
   .subtitle { max-width: 225px; font-size: 11px; }
   .legend { gap: 5px; font-size: 6px; }
   .board-hint { font-size: 6px; }
+  .tutorial-card { padding: 20px 17px; }
+  .tutorial-card h2 { font-size: 21px; }
+  .tee-demo-shape { width: 36px; height: 36px; }
+  .tee-demo-shape::before { top: 16px; left: 5px; width: 24px; height: 4px; }
+  .tee-demo-shape::after { top: 5px; left: 16px; width: 4px; height: 13px; }
 }
 
 @media (max-width: 700px) and (max-height: 740px) {
