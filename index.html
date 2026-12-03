@@ -20,7 +20,10 @@
           <span class="brand-name">circuit<span>shuffle</span></span>
         </a>
         <div class="topbar-right">
-          <span class="edition"><span class="online-dot"></span> POWER LAB <span class="edition-divider">/</span> PHASE <span id="editionPhase">04</span></span>
+          <span class="edition"><span class="online-dot"></span> POWER LAB <span class="edition-divider">/</span> PHASE <span id="editionPhase">05</span></span>
+          <button class="sound-button" id="soundButton" type="button" aria-pressed="true" aria-label="Mute sound effects" title="Mute sound effects">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </button>
         </div>
       </header>
 
@@ -28,11 +31,11 @@
         <div>
           <div class="eyebrow"><span class="eyebrow-line"></span> <span id="signalHeading">THE SIGNAL IS LOST</span></div>
           <h1>Make the <span>connection.</span></h1>
-          <p class="subtitle">Phase 4 · Route power through a network of turns and junctions.</p>
+          <p class="subtitle">Phase 5 · Find the one route that carries power all the way through.</p>
         </div>
         <div class="phase-badge">
           <span class="phase-icon" aria-hidden="true">⌁</span>
-          <span><small>YOUR PROGRESS</small><strong>PHASE <b id="phaseNumber">04</b></strong></span>
+          <span><small>YOUR PROGRESS</small><strong>PHASE <b id="phaseNumber">05</b></strong></span>
         </div>
       </section>
 
@@ -41,14 +44,20 @@
           <div class="hud-icon objective-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M13 2 4.5 13h6l-.5 9 9-12h-6l.5-8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
           </div>
-          <div class="hud-copy"><span>PHASE 04 OBJECTIVE</span><strong>Power the junction network</strong></div>
+          <div class="hud-copy"><span>CURRENT OBJECTIVE</span><strong>Find the live route</strong></div>
         </div>
         <div class="hud-card">
           <div class="hud-icon tiles-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="4" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="14" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="14" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.6"/></svg>
           </div>
-          <div class="hud-copy"><span>VALID CONNECTIONS</span><strong><b id="tileCount">0</b><i> / 16 tiles</i> <em id="completionPercentage">0%</em></strong></div>
+          <div class="hud-copy"><span>CONNECTED PATH</span><strong><b id="tileCount">0</b><i> / <span id="routeTotal">20</span> tiles</i></strong></div>
           <div class="mini-progress" aria-hidden="true"><span id="progressBar"></span></div>
+        </div>
+        <div class="hud-card">
+          <div class="hud-icon disconnected-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M8 8 4 4m12 12 4 4M14 4h6v6M4 14v6h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 15 15 9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </div>
+          <div class="hud-copy"><span>DISCONNECTED SECTIONS</span><strong id="sectionCount">0</strong></div>
         </div>
         <div class="hud-card status-card">
           <div class="hud-icon status-icon" id="statusIcon" aria-hidden="true">
@@ -61,18 +70,17 @@
 
       <section class="board-panel" aria-label="Circuit puzzle">
         <div class="board-topline">
-          <span class="board-label"><span class="pulse-dot"></span> JUNCTION GRID <span class="board-dim">— 4 × 4</span></span>
+          <span class="board-label"><span class="pulse-dot"></span> ROUTE DISCOVERY <span class="board-dim">— 5 × 5</span></span>
           <span class="board-hint"><span class="mouse-icon" aria-hidden="true">↻</span> CLICK A TILE TO ROTATE</span>
         </div>
         <div class="canvas-wrap">
-          <canvas id="gameCanvas" width="960" height="480" aria-label="Phase 4 circuit puzzle grid. Click a tile to rotate it clockwise and connect the power source to the exit." role="img"></canvas>
+          <canvas id="gameCanvas" width="960" height="480" aria-label="Phase 5 circuit puzzle grid. Click a tile to rotate it clockwise and connect the power source on the left to the exit on the right." role="img"></canvas>
           <div class="canvas-overlay" id="winOverlay" aria-hidden="true">
             <section class="completion-card" role="dialog" aria-modal="true" aria-labelledby="completionTitle">
               <span class="completion-icon" aria-hidden="true">✦</span>
               <span class="completion-kicker">CIRCUIT COMPLETE</span>
-              <h2 id="completionTitle">Phase 04 complete.</h2>
-              <p>Electricity has powered every junction and reached the exit.</p>
-              <button class="button button-primary" id="nextPhaseButton" type="button" hidden>Next phase <span aria-hidden="true">→</span></button>
+              <h2 id="completionTitle">Phase 05 complete.</h2>
+              <p>The live route is connected. Nicely traced.</p>
             </section>
           </div>
         </div>
@@ -82,7 +90,7 @@
             <span><i class="legend-dot path-dot"></i> CIRCUIT PATH</span>
             <span><i class="legend-dot exit-dot"></i> EXIT NODE</span>
           </div>
-          <span class="coord-label">SYS. 04×04 <i>•</i> GRID ONLINE</span>
+          <span class="coord-label">SYS. 05×05 <i>•</i> GRID ONLINE</span>
         </div>
       </section>
 
@@ -101,10 +109,12 @@
           </div>
         </div>
         <div class="actions">
+          <button class="button button-hint" id="hintButton" type="button"><span aria-hidden="true">✦</span> Hint</button>
           <button class="button button-quiet" id="resetButton" type="button"><span aria-hidden="true">↻</span> Reset</button>
+          <button class="button button-primary" id="nextPhaseButton" type="button" hidden>Next phase <span aria-hidden="true">→</span></button>
         </div>
       </footer>
-      <div class="footer-note"><span>ONE CIRCUIT. SIXTEEN TILES. ONE WAY OUT.</span><span>BUILT FOR CURIOUS MINDS <i>✳</i></span></div>
+      <div class="footer-note"><span>TAKE YOUR TIME. TRACE EVERY CONNECTION.</span><span>BUILT FOR CURIOUS MINDS <i>✳</i></span></div>
     </main>
     <script src="script.js"></script>
   </body>

@@ -4,7 +4,8 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
   const tileCountLabel = document.getElementById("tileCount");
-  const completionPercentage = document.getElementById("completionPercentage");
+  const routeTotalLabel = document.getElementById("routeTotal");
+  const sectionCountLabel = document.getElementById("sectionCount");
   const progressBar = document.getElementById("progressBar");
   const statusText = document.getElementById("statusText");
   const statusCard = document.querySelector(".status-card");
@@ -12,6 +13,8 @@
   const tileInfoTitle = document.getElementById("tileInfoTitle");
   const tileInfoText = document.getElementById("tileInfoText");
   const resetButton = document.getElementById("resetButton");
+  const hintButton = document.getElementById("hintButton");
+  const soundButton = document.getElementById("soundButton");
   const nextPhaseButton = document.getElementById("nextPhaseButton");
   const winOverlay = document.getElementById("winOverlay");
   const editionPhase = document.getElementById("editionPhase");
@@ -19,39 +22,48 @@
 
   const WIDTH = 960;
   const HEIGHT = 480;
-  const GRID_SIZE = 4;
-  const TILE_SIZE = 84;
+  const GRID_SIZE = 5;
+  const TILE_SIZE = 62;
   const GAP = 12;
-  const GRID_X = 294;
+  const GRID_X = 300;
   const GRID_Y = 54;
   const PORTS = ["N", "E", "S", "W"];
-  const SOURCE = [0, 0];
-  const EXIT = [0, 3];
+  const SOURCE = [2, 0];
+  const EXIT = [2, 4];
   const ROUTE = [
-    [0, 0], [0, 1], [0, 2], [1, 2],
-    [2, 2], [2, 1], [1, 1], [1, 0],
-    [2, 0], [3, 0], [3, 1], [3, 2],
-    [3, 3], [2, 3], [1, 3], [0, 3]
+    [2, 0], [2, 1], [2, 2], [2, 3], [1, 3],
+    [1, 2], [1, 1], [1, 0], [0, 0], [0, 1],
+    [0, 2], [0, 3], [0, 4], [1, 4], [2, 4]
   ];
-  const JUNCTION_LINKS = [
-    [[0, 1], [1, 1]],
-    [[2, 2], [2, 3]],
-    [[3, 1], [2, 1]]
+  const ROUTE_BRANCHES = [
+    [[2, 2], [3, 2]],
+    [[3, 2], [3, 1]],
+    [[3, 2], [3, 3]],
+    [[3, 1], [3, 0]],
+    [[3, 3], [4, 3]]
   ];
   const FLOW_STEP_MS = 145;
+  const HINT_DURATION_MS = 3600;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  let audioContext = null;
+  let soundEnabled = true;
   let tiles = [];
   let connected = new Set();
   let powered = new Set();
   let flowOrder = [];
-  let flowEdges = [];
-  let flowStartedAt = 0;
-  let activeRouteComplete = false;
   let selectedTile = null;
+  let hintTile = null;
+  let hintExpiresAt = 0;
   let solved = false;
+  let flowStartedAt = 0;
   let elapsed = 0;
   let lastTime = 0;
   let layoutScale = 1;
+
+  function keyOf([row, col]) {
+    return `${row},${col}`;
+  }
 
   function directionBetween(from, to) {
     if (to[0] < from[0]) return "N";
@@ -61,27 +73,25 @@
   }
 
   function makeTargetGrid() {
-    const targets = Array.from({ length: GRID_SIZE }, () =>
+    const portSets = Array.from({ length: GRID_SIZE }, () =>
       Array.from({ length: GRID_SIZE }, () => new Set())
     );
-    function addPort(row, col, port) {
-      targets[row][col].add(port);
+    function addPort([row, col], port) {
+      portSets[row][col].add(port);
+    }
+    function addEdge(from, to) {
+      addPort(from, directionBetween(from, to));
+      addPort(to, directionBetween(to, from));
     }
 
-    ROUTE.forEach(([row, col], index) => {
-      const current = [row, col];
-      if (index === 0) addPort(row, col, "W");
-      else addPort(row, col, directionBetween(current, ROUTE[index - 1]));
-      if (index === ROUTE.length - 1) addPort(row, col, "E");
-      else addPort(row, col, directionBetween(current, ROUTE[index + 1]));
-    });
-
-    for (const [a, b] of JUNCTION_LINKS) {
-      addPort(a[0], a[1], directionBetween(a, b));
-      addPort(b[0], b[1], directionBetween(b, a));
+    for (let index = 0; index < ROUTE.length - 1; index++) {
+      addEdge(ROUTE[index], ROUTE[index + 1]);
     }
+    for (const [from, to] of ROUTE_BRANCHES) addEdge(from, to);
+    addPort(SOURCE, "W");
+    addPort(EXIT, "E");
 
-    return targets.map(row => row.map(ports => PORTS.filter(port => ports.has(port))));
+    return portSets.map(row => row.map(ports => PORTS.filter(port => ports.has(port))));
   }
 
   const TARGETS = makeTargetGrid();
@@ -94,6 +104,18 @@
     return ports.length === 2 && rotatePort(ports[0], 2) === ports[1];
   }
 
+  function isCorrectOrientation(tile) {
+    const ports = tilePorts(tile);
+    return ports.length === tile.ports.length && tile.ports.every(port => ports.includes(port));
+  }
+
+  function makeDecoyPorts(row, col) {
+    const pattern = (row * GRID_SIZE + col) % 3;
+    if (pattern === 0) return ["N", "S"];
+    if (pattern === 1) return ["N", "E"];
+    return ["N", "E", "W"];
+  }
+
   function randomIncorrectTurns(ports, isSource) {
     if (isSource || isStraight(ports)) return Math.random() < 0.5 ? 1 : 3;
     return 1 + Math.floor(Math.random() * 3);
@@ -102,14 +124,17 @@
   function makePuzzle() {
     solved = false;
     selectedTile = null;
-    powered.clear();
+    hintTile = null;
+    hintExpiresAt = 0;
     connected.clear();
+    powered.clear();
     flowOrder = [];
-    flowEdges = [];
-    activeRouteComplete = false;
-    tiles = TARGETS.map((row, r) => row.map((ports, c) => {
-      const isSource = r === SOURCE[0] && c === SOURCE[1];
-      const turns = randomIncorrectTurns(ports, isSource);
+    flowStartedAt = elapsed;
+
+    tiles = TARGETS.map((row, r) => row.map((targetPorts, c) => {
+      const onRoute = targetPorts.length > 0;
+      const ports = onRoute ? targetPorts : makeDecoyPorts(r, c);
+      const turns = randomIncorrectTurns(ports, r === SOURCE[0] && c === SOURCE[1]);
       return {
         row: r,
         col: c,
@@ -117,20 +142,27 @@
         turns,
         angle: turns * Math.PI / 2,
         animating: false,
+        pendingTurns: 0,
         startAngle: 0,
         endAngle: 0,
         animationStart: 0
       };
     }));
+
     winOverlay.classList.remove("visible");
     winOverlay.setAttribute("aria-hidden", "true");
     nextPhaseButton.hidden = true;
     nextPhaseButton.disabled = false;
     nextPhaseButton.innerHTML = 'Next phase <span aria-hidden="true">→</span>';
-    phaseNumber.textContent = "04";
-    editionPhase.textContent = "04";
+    phaseNumber.textContent = "05";
+    editionPhase.textContent = "05";
     signalHeading.textContent = "THE SIGNAL IS LOST";
-    updateTileInfo(null);
+    statusText.textContent = "Awaiting signal";
+    statusCard.classList.remove("is-live");
+    tileInfoTitle.textContent = "TILE GUIDE · SELECT A TILE";
+    tileInfoText.textContent = "Choose a circuit tile to see its type and open connection directions.";
+    routeTotalLabel.textContent = String(ROUTE.length);
+    hintButton.disabled = false;
     updateConnections();
   }
 
@@ -153,85 +185,166 @@
     const type = tile.ports.length === 3 ? "T-JUNCTION" : (isStraight(tile.ports) ? "STRAIGHT" : "CORNER");
     const arrows = { N: "↑", E: "→", S: "↓", W: "←" };
     const directions = ports.map(port => arrows[port]).join(" ");
-    const tileNumber = String(tile.row * GRID_SIZE + tile.col + 1).padStart(2, "0");
-    tileInfoTitle.textContent = `TILE ${tileNumber} · ${type}`;
+    const number = String(tile.row * GRID_SIZE + tile.col + 1).padStart(2, "0");
+    tileInfoTitle.textContent = `TILE ${number} · ${type}`;
     tileInfoText.textContent = `Open connections: ${directions}. Click to rotate 90° clockwise.`;
+  }
+
+  function getNeighbors(row, col) {
+    return [
+      ["N", row - 1, col, "S"],
+      ["E", row, col + 1, "W"],
+      ["S", row + 1, col, "N"],
+      ["W", row, col - 1, "E"]
+    ];
   }
 
   function updateConnections() {
     connected = new Set();
     powered = new Set();
     flowOrder = [];
-    flowEdges = [];
-    const sourceKey = `${SOURCE[0]},${SOURCE[1]}`;
-    const exitKey = `${EXIT[0]},${EXIT[1]}`;
+    flowStartedAt = elapsed;
+    const sourceKey = keyOf(SOURCE);
+    const exitKey = keyOf(EXIT);
 
     if (hasPort(tiles[SOURCE[0]][SOURCE[1]], "W")) {
       const queue = [SOURCE];
       connected.add(sourceKey);
-      flowOrder.push(sourceKey);
       while (queue.length) {
         const [row, col] = queue.shift();
         const tile = tiles[row][col];
-        const currentKey = `${row},${col}`;
-        const neighbors = [
-          ["N", row - 1, col, "S"],
-          ["E", row, col + 1, "W"],
-          ["S", row + 1, col, "N"],
-          ["W", row, col - 1, "E"]
-        ];
-        for (const [port, nextRow, nextCol, opposite] of neighbors) {
+        for (const [port, nextRow, nextCol, opposite] of getNeighbors(row, col)) {
           if (nextRow < 0 || nextRow >= GRID_SIZE || nextCol < 0 || nextCol >= GRID_SIZE || !hasPort(tile, port)) continue;
           const nextKey = `${nextRow},${nextCol}`;
           if (!hasPort(tiles[nextRow][nextCol], opposite) || connected.has(nextKey)) continue;
           connected.add(nextKey);
           queue.push([nextRow, nextCol]);
           flowOrder.push(nextKey);
-          flowEdges.push([currentKey, nextKey]);
         }
       }
     }
 
-    flowStartedAt = elapsed;
-    activeRouteComplete = connected.size === GRID_SIZE * GRID_SIZE &&
-      connected.has(exitKey) &&
-      hasPort(tiles[EXIT[0]][EXIT[1]], "E");
-    const count = connected.size;
-    const percent = Math.round(count / (GRID_SIZE * GRID_SIZE) * 100);
-    tileCountLabel.textContent = String(count);
-    completionPercentage.textContent = `${percent}%`;
-    progressBar.style.width = `${percent}%`;
-    if (count) {
-      signalHeading.textContent = "SIGNAL IN PROGRESS";
-      statusText.textContent = "Connections found";
-    } else {
-      signalHeading.textContent = "THE SIGNAL IS LOST";
-      statusText.textContent = "Awaiting signal";
+    let pathPrefix = 0;
+    if (hasPort(tiles[SOURCE[0]][SOURCE[1]], "W")) {
+      pathPrefix = 1;
+      for (let index = 0; index < ROUTE.length - 1; index++) {
+        const current = ROUTE[index];
+        const next = ROUTE[index + 1];
+        const port = directionBetween(current, next);
+        const opposite = directionBetween(next, current);
+        if (!hasPort(tiles[current[0]][current[1]], port) || !hasPort(tiles[next[0]][next[1]], opposite)) break;
+        pathPrefix++;
+      }
     }
-    if (!solved) statusCard.classList.remove("is-live");
+
+    const exitLive = connected.has(exitKey) &&
+      hasPort(tiles[EXIT[0]][EXIT[1]], "E") &&
+      pathPrefix === ROUTE.length;
+    if (exitLive) {
+      solved = true;
+      flowOrder = ROUTE.map(keyOf);
+      powered = new Set([flowOrder[0]]);
+    } else {
+      solved = false;
+      flowOrder = Array.from(connected);
+      powered = new Set(connected.size ? [sourceKey] : []);
+    }
+
+    const reachablePathTiles = ROUTE.reduce((count, cell) => count + (connected.has(keyOf(cell)) ? 1 : 0), 0);
+    const displayedPathLength = Math.min(pathPrefix, reachablePathTiles);
+    tileCountLabel.textContent = String(displayedPathLength);
+    progressBar.style.width = `${displayedPathLength / ROUTE.length * 100}%`;
+    sectionCountLabel.textContent = String(countDisconnectedSections());
+
+    if (exitLive) {
+      signalHeading.textContent = "SIGNAL RESTORED";
+      statusText.textContent = "Power flowing";
+      statusCard.classList.add("is-live");
+      nextPhaseButton.hidden = true;
+    } else {
+      signalHeading.textContent = connected.size ? "SIGNAL IN PROGRESS" : "THE SIGNAL IS LOST";
+      statusText.textContent = connected.size ? "Route incomplete" : "Awaiting signal";
+      statusCard.classList.remove("is-live");
+    }
   }
 
-  function finishPhase() {
-    if (solved) return;
-    solved = true;
-    signalHeading.textContent = "SIGNAL RESTORED";
-    statusText.textContent = "Phase complete";
-    statusCard.classList.add("is-live");
-    nextPhaseButton.hidden = false;
-    winOverlay.classList.add("visible");
-    winOverlay.setAttribute("aria-hidden", "false");
+  function countDisconnectedSections() {
+    const visited = new Set(connected);
+    let sections = 0;
+    for (let row = 0; row < GRID_SIZE; row++) {
+      for (let col = 0; col < GRID_SIZE; col++) {
+        const startKey = `${row},${col}`;
+        if (visited.has(startKey)) continue;
+        sections++;
+        const queue = [[row, col]];
+        visited.add(startKey);
+        while (queue.length) {
+          const [currentRow, currentCol] = queue.shift();
+          const tile = tiles[currentRow][currentCol];
+          for (const [port, nextRow, nextCol, opposite] of getNeighbors(currentRow, currentCol)) {
+            if (nextRow < 0 || nextRow >= GRID_SIZE || nextCol < 0 || nextCol >= GRID_SIZE) continue;
+            const key = `${nextRow},${nextCol}`;
+            if (visited.has(key) || !hasPort(tile, port) || !hasPort(tiles[nextRow][nextCol], opposite)) continue;
+            visited.add(key);
+            queue.push([nextRow, nextCol]);
+          }
+        }
+      }
+    }
+    return sections;
   }
 
-  function startRotation(tile) {
-    if (solved) return;
-    selectedTile = `${tile.row},${tile.col}`;
-    updateTileInfo(tile);
-    if (tile.animating) return;
-    tile.turns = (tile.turns + 1) % PORTS.length;
+  function startQuarterTurn(tile) {
     tile.startAngle = tile.angle;
     tile.endAngle = tile.angle + Math.PI / 2;
     tile.animationStart = elapsed;
     tile.animating = true;
+  }
+
+  function startRotation(tile) {
+    if (solved) return;
+    selectedTile = keyOf([tile.row, tile.col]);
+    hintTile = null;
+    updateTileInfo(tile);
+    playSound(tile.ports.length === 3 ? 490 : 360);
+    tile.turns = (tile.turns + 1) % PORTS.length;
+    if (tile.animating) {
+      tile.pendingTurns++;
+      return;
+    }
+    startQuarterTurn(tile);
+  }
+
+  function showHint() {
+    if (solved) return;
+    const firstUnfixed = ROUTE.find(([row, col]) => !isCorrectOrientation(tiles[row][col]));
+    const target = firstUnfixed || ROUTE[0];
+    const tile = tiles[target[0]][target[1]];
+    hintTile = keyOf(target);
+    hintExpiresAt = elapsed + HINT_DURATION_MS;
+    selectedTile = hintTile;
+    updateTileInfo(tile);
+    tileInfoText.textContent += " Hint: this route tile needs attention.";
+    playSound(650);
+  }
+
+  function playSound(frequency) {
+    if (!soundEnabled || !AudioContextClass) return;
+    if (!audioContext) audioContext = new AudioContextClass();
+    if (audioContext.state === "suspended") audioContext.resume();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    const now = audioContext.currentTime;
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(frequency, now);
+    oscillator.frequency.exponentialRampToValueAtTime(frequency * 0.72, now + 0.075);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.035, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.1);
   }
 
   function tilePosition(row, col) {
@@ -255,7 +368,6 @@
     gradient.addColorStop(1, "rgba(5, 14, 25, 0)");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
     ctx.save();
     ctx.fillStyle = "rgba(79, 129, 165, .16)";
     for (let x = 20; x < WIDTH; x += 22) {
@@ -265,14 +377,6 @@
         ctx.fill();
       }
     }
-    ctx.strokeStyle = "rgba(47, 88, 119, .18)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(20, 42); ctx.lineTo(91, 42); ctx.lineTo(103, 54); ctx.lineTo(103, 75);
-    ctx.moveTo(939, 41); ctx.lineTo(867, 41); ctx.lineTo(855, 53); ctx.lineTo(855, 76);
-    ctx.moveTo(20, 430); ctx.lineTo(68, 430); ctx.lineTo(80, 418); ctx.lineTo(80, 406);
-    ctx.moveTo(940, 430); ctx.lineTo(886, 430); ctx.lineTo(874, 418); ctx.lineTo(874, 406);
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -348,29 +452,28 @@
   }
 
   function drawTerminals() {
-    const sourceKey = `${SOURCE[0]},${SOURCE[1]}`;
-    const exitKey = `${EXIT[0]},${EXIT[1]}`;
     const sourcePosition = tilePosition(SOURCE[0], SOURCE[1]);
     const exitPosition = tilePosition(EXIT[0], EXIT[1]);
     const sourceY = sourcePosition.y + TILE_SIZE / 2;
     const exitY = exitPosition.y + TILE_SIZE / 2;
-    const exitX = GRID_X + GRID_SIZE * TILE_SIZE + (GRID_SIZE - 1) * GAP + 72;
-    drawConnection([[252, sourceY], [GRID_X, sourceY]], powered.has(sourceKey) ? "live" : "disconnected");
-    drawConnection([[exitPosition.x + TILE_SIZE, exitY], [exitX - 24, exitY]], powered.has(exitKey) ? "live" : "disconnected");
-    drawModule(230, sourceY, "source", powered.has(sourceKey));
-    drawModule(exitX, exitY, "exit", powered.has(exitKey));
-
+    const exitX = GRID_X + GRID_SIZE * TILE_SIZE + (GRID_SIZE - 1) * GAP + 66;
+    const sourceLive = powered.has(keyOf(SOURCE));
+    const exitLive = powered.has(keyOf(EXIT));
+    drawConnection([[242, sourceY], [GRID_X, sourceY]], sourceLive ? "live" : "disconnected");
+    drawConnection([[exitPosition.x + TILE_SIZE, exitY], [exitX - 24, exitY]], exitLive ? "live" : "disconnected");
+    drawModule(220, sourceY, "source", sourceLive);
+    drawModule(exitX, exitY, "exit", exitLive);
     ctx.save();
     ctx.textAlign = "center";
     ctx.font = "500 9px 'DM Mono', monospace";
     ctx.fillStyle = "#9bb0c2";
-    ctx.fillText("POWER", 230, sourceY + 39);
+    ctx.fillText("POWER", 220, sourceY + 39);
     ctx.fillText("EXIT", exitX, exitY + 39);
     ctx.font = "400 7px 'DM Mono', monospace";
-    ctx.fillStyle = powered.has(sourceKey) ? "#57bfff" : "#506a81";
-    ctx.fillText(powered.has(sourceKey) ? "LIVE" : "SOURCE", 230, sourceY + 51);
-    ctx.fillStyle = powered.has(exitKey) ? "#72eeb1" : "#506a81";
-    ctx.fillText(powered.has(exitKey) ? "ACTIVE" : "LOCKED", exitX, exitY + 51);
+    ctx.fillStyle = sourceLive ? "#57bfff" : "#506a81";
+    ctx.fillText(sourceLive ? "LIVE" : "SOURCE", 220, sourceY + 51);
+    ctx.fillStyle = exitLive ? "#72eeb1" : "#506a81";
+    ctx.fillText(exitLive ? "ACTIVE" : "LOCKED", exitX, exitY + 51);
     ctx.restore();
   }
 
@@ -400,87 +503,80 @@
   function drawTile(tile) {
     const { x, y } = tilePosition(tile.row, tile.col);
     const center = TILE_SIZE / 2;
-    const key = `${tile.row},${tile.col}`;
+    const key = keyOf([tile.row, tile.col]);
     const isConnected = connected.has(key);
     const isPowered = powered.has(key);
     const isSelected = selectedTile === key;
+    const isHinted = hintTile === key && elapsed < hintExpiresAt;
+    const pathColor = isPowered ? "#61ceff" : (isConnected ? "#65acd2" : "#7799b2");
 
     ctx.save();
     ctx.translate(x, y);
     ctx.fillStyle = isPowered ? "rgba(18, 45, 64, .97)" : "rgba(15, 31, 48, .98)";
-    ctx.strokeStyle = isSelected ? "#e5f6ff" : (isPowered ? "rgba(74, 184, 232, .68)" : "rgba(47, 70, 91, .86)");
-    ctx.lineWidth = isSelected ? 2.5 : 1.2;
-    ctx.shadowColor = isSelected ? "#57c4ff" : (isPowered ? "rgba(40, 168, 230, .24)" : "transparent");
-    ctx.shadowBlur = isSelected ? 14 : (isPowered ? 15 : 0);
+    ctx.strokeStyle = isHinted ? "#c4a8ff" : (isSelected ? "#e5f6ff" : (isPowered ? "rgba(74, 184, 232, .68)" : "rgba(47, 70, 91, .86)"));
+    ctx.lineWidth = isHinted || isSelected ? 2.5 : 1.2;
+    ctx.shadowColor = isHinted ? "#aa83ff" : (isSelected ? "#57c4ff" : (isPowered ? "rgba(40, 168, 230, .24)" : "transparent"));
+    ctx.shadowBlur = isHinted ? 17 : (isSelected ? 14 : (isPowered ? 15 : 0));
     ctx.beginPath();
-    ctx.roundRect(0, 0, TILE_SIZE, TILE_SIZE, 11);
+    ctx.roundRect(0, 0, TILE_SIZE, TILE_SIZE, 10);
     ctx.fill();
     ctx.stroke();
     ctx.shadowBlur = 0;
-
-    ctx.strokeStyle = "rgba(84, 121, 150, .09)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(9, 19); ctx.lineTo(15, 19); ctx.lineTo(19, 15); ctx.lineTo(19, 9);
-    ctx.moveTo(TILE_SIZE - 9, TILE_SIZE - 19); ctx.lineTo(TILE_SIZE - 15, TILE_SIZE - 19); ctx.lineTo(TILE_SIZE - 19, TILE_SIZE - 15); ctx.lineTo(TILE_SIZE - 19, TILE_SIZE - 9);
-    ctx.stroke();
 
     ctx.save();
     ctx.translate(center, center);
     ctx.rotate(tile.angle);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    const ports = tile.ports;
-    const pathColor = isPowered ? "#61ceff" : (isConnected ? "#65acd2" : "#7799b2");
-    ctx.beginPath();
-    for (const port of ports) {
+    for (const port of tile.ports) {
       const [px, py] = portPoint(port);
+      ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(px, py);
-    }
-    ctx.strokeStyle = "rgba(58, 93, 119, .3)";
-    ctx.lineWidth = 9;
-    ctx.stroke();
-    ctx.strokeStyle = pathColor;
-    ctx.lineWidth = 3.5;
-    ctx.shadowColor = pathColor;
-    ctx.shadowBlur = isPowered ? 11 : (isConnected ? 6 : 3);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-
-    for (const port of ports) {
-      const [px, py] = portPoint(port);
-      const indicatorAngle = port === "N" ? 0 : port === "E" ? Math.PI / 2 : port === "S" ? Math.PI : Math.PI * 1.5;
+      ctx.strokeStyle = "rgba(58, 93, 119, .3)";
+      ctx.lineWidth = 8;
+      ctx.stroke();
       ctx.beginPath();
-      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(px, py);
+      ctx.strokeStyle = pathColor;
+      ctx.lineWidth = 3.2;
+      ctx.shadowColor = pathColor;
+      ctx.shadowBlur = isPowered ? 10 : (isConnected ? 6 : 3);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.7, 0, Math.PI * 2);
       ctx.fillStyle = pathColor;
       ctx.shadowColor = pathColor;
-      ctx.shadowBlur = isPowered ? 8 : 3;
+      ctx.shadowBlur = isPowered ? 7 : 2;
       ctx.fill();
+
+      const indicatorAngle = port === "N" ? 0 : port === "E" ? Math.PI / 2 : port === "S" ? Math.PI : Math.PI * 1.5;
       ctx.save();
-      ctx.translate(px * 0.68, py * 0.68);
+      ctx.translate(px * 0.67, py * 0.67);
       ctx.rotate(indicatorAngle);
       ctx.beginPath();
-      ctx.moveTo(-2.2, 1.7);
-      ctx.lineTo(0, -2.2);
-      ctx.lineTo(2.2, 1.7);
+      ctx.moveTo(-2, 1.5);
+      ctx.lineTo(0, -2);
+      ctx.lineTo(2, 1.5);
       ctx.strokeStyle = isPowered ? "#d7f5ff" : "#bed4e4";
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.25;
       ctx.shadowBlur = 0;
       ctx.stroke();
       ctx.restore();
     }
     ctx.shadowBlur = 0;
     ctx.beginPath();
-    ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
     ctx.fillStyle = isPowered ? "#d0f3ff" : "#c0d8e9";
     ctx.fill();
     ctx.restore();
 
     ctx.fillStyle = isPowered ? "#8bd5f7" : "rgba(142, 164, 183, .6)";
-    ctx.font = "500 7px 'DM Mono', monospace";
+    ctx.font = "500 6px 'DM Mono', monospace";
     ctx.textAlign = "left";
-    ctx.fillText(String(tile.row * GRID_SIZE + tile.col + 1).padStart(2, "0"), 8, 13);
+    ctx.fillText(String(tile.row * GRID_SIZE + tile.col + 1).padStart(2, "0"), 6, 10);
     ctx.restore();
   }
 
@@ -492,22 +588,21 @@
   }
 
   function drawElectricityFlow() {
-    if (!powered.size) return;
-    const edgePosition = (elapsed - flowStartedAt) / FLOW_STEP_MS;
-    const edgeIndex = Math.floor(edgePosition);
-    if (edgeIndex < 0 || edgeIndex >= flowEdges.length) return;
-    const fraction = Math.max(0, Math.min(1, edgePosition - edgeIndex));
-    const [fromKey, toKey] = flowEdges[edgeIndex];
-    const [fromX, fromY] = tileCenter(fromKey);
-    const [toX, toY] = tileCenter(toKey);
+    if (!powered.size || flowOrder.length < 2) return;
+    const steps = (elapsed - flowStartedAt) / FLOW_STEP_MS;
+    const edgeIndex = Math.floor(steps);
+    if (edgeIndex < 0 || edgeIndex >= flowOrder.length - 1) return;
+    const fraction = Math.max(0, Math.min(1, steps - edgeIndex));
+    const [fromX, fromY] = tileCenter(flowOrder[edgeIndex]);
+    const [toX, toY] = tileCenter(flowOrder[edgeIndex + 1]);
     const x = fromX + (toX - fromX) * fraction;
     const y = fromY + (toY - fromY) * fraction;
     ctx.save();
     ctx.beginPath();
-    ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+    ctx.arc(x, y, 4.2, 0, Math.PI * 2);
     ctx.fillStyle = "#e0f6ff";
     ctx.shadowColor = "#75cfff";
-    ctx.shadowBlur = 17;
+    ctx.shadowBlur = 15;
     ctx.fill();
     ctx.restore();
   }
@@ -532,15 +627,22 @@
   }
 
   function advanceElectricity() {
-    if (!flowOrder.length) {
-      powered = new Set();
-      return;
-    }
-    const stepCount = reducedMotion
+    if (!flowOrder.length) return;
+    const poweredCount = reducedMotion
       ? flowOrder.length
       : Math.min(flowOrder.length, 1 + Math.floor(Math.max(0, elapsed - flowStartedAt) / FLOW_STEP_MS));
-    powered = new Set(flowOrder.slice(0, stepCount));
-    if (activeRouteComplete && stepCount === GRID_SIZE * GRID_SIZE) finishPhase();
+    powered = new Set(flowOrder.slice(0, poweredCount));
+    if (solved && powered.has(keyOf(EXIT))) finishPhase();
+  }
+
+  function finishPhase() {
+    if (winOverlay.classList.contains("visible")) return;
+    signalHeading.textContent = "ROUTE COMPLETE";
+    statusText.textContent = "Route connected";
+    statusCard.classList.add("is-live");
+    nextPhaseButton.hidden = false;
+    winOverlay.classList.add("visible");
+    winOverlay.setAttribute("aria-hidden", "false");
   }
 
   function animate(timestamp) {
@@ -548,7 +650,7 @@
     const delta = Math.min(timestamp - lastTime, 50);
     lastTime = timestamp;
     elapsed += delta;
-    let animationFinished = false;
+    let shouldUpdateConnections = false;
 
     for (const row of tiles) {
       for (const tile of row) {
@@ -557,13 +659,18 @@
         const eased = 1 - Math.pow(1 - progress, 3);
         tile.angle = tile.startAngle + (tile.endAngle - tile.startAngle) * eased;
         if (progress === 1) {
-          tile.animating = false;
           tile.angle = tile.endAngle;
-          animationFinished = true;
+          if (tile.pendingTurns > 0) {
+            tile.pendingTurns--;
+            startQuarterTurn(tile);
+          } else {
+            tile.animating = false;
+            shouldUpdateConnections = true;
+          }
         }
       }
     }
-    if (animationFinished) updateConnections();
+    if (shouldUpdateConnections) updateConnections();
     advanceElectricity();
     draw();
     requestAnimationFrame(animate);
@@ -589,14 +696,32 @@
   canvas.addEventListener("pointermove", event => {
     canvas.style.cursor = pointToTile(event) ? "pointer" : "default";
   });
-  resetButton.addEventListener("click", makePuzzle);
+  hintButton.addEventListener("click", showHint);
+  resetButton.addEventListener("click", () => {
+    playSound(300);
+    makePuzzle();
+  });
+  soundButton.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    soundButton.classList.toggle("is-muted", !soundEnabled);
+    soundButton.setAttribute("aria-pressed", String(soundEnabled));
+    soundButton.setAttribute("aria-label", soundEnabled ? "Mute sound effects" : "Enable sound effects");
+    soundButton.title = soundEnabled ? "Mute sound effects" : "Enable sound effects";
+    if (soundEnabled) playSound(560);
+  });
   nextPhaseButton.addEventListener("click", () => {
-    if (!solved) return;
+    if (!winOverlay.classList.contains("visible")) return;
     nextPhaseButton.disabled = true;
-    nextPhaseButton.innerHTML = 'Phase 5 unlocked <span aria-hidden="true">✓</span>';
-    statusText.textContent = "Phase 5 unlocked";
+    nextPhaseButton.innerHTML = 'Phase 6 unlocked <span aria-hidden="true">✓</span>';
+    statusText.textContent = "Phase 6 unlocked";
   });
   window.addEventListener("resize", resizeCanvas);
+
+  if (!AudioContextClass) {
+    soundButton.disabled = true;
+    soundButton.title = "Sound effects unavailable";
+    soundButton.setAttribute("aria-label", "Sound effects unavailable");
+  }
 
   makePuzzle();
   resizeCanvas();
